@@ -1,0 +1,463 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Root workspace settings and preferences owned by an authenticated front desk user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "activeRole": {
+          "type": "string",
+          "enum": ["Super Admin", "Admin Assistant", "Manager", "Department Lead", "Front Desk Attendant"]
+        },
+        "autoCheckoutEnabled": {
+          "type": "boolean"
+        },
+        "defaultDurationMins": {
+          "type": "number"
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark"]
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "fr", "de", "es", "pt", "ar", "ha", "sw", "it", "zh"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "displayName", "activeRole", "autoCheckoutEnabled", "defaultDurationMins", "theme", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII record for an authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "email", "createdAt", "updatedAt"]
+    },
+    "VisitorRecord": {
+      "title": "VisitorRecord",
+      "description": "Visitor check-in, auto-checkout, and badge log entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "badgeCode": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "company": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "purpose": { "type": "string", "enum": ["Meeting", "Interview", "Contractor", "Delivery", "Tour"] },
+        "hostId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hostName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Expected", "Checked In", "Checked Out"] },
+        "ndaSigned": { "type": "boolean" },
+        "expectedTime": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "expectedDurationMins": { "type": "number" },
+        "checkInTime": { "type": "string", "maxLength": 32 },
+        "checkInTimestamp": { "type": "number" },
+        "checkOutTime": { "type": "string", "maxLength": 32 },
+        "autoCheckedOut": { "type": "boolean" },
+        "notifiedAt": { "type": "string", "maxLength": 32 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "badgeCode", "fullName", "company", "purpose", "hostId", "hostName", "status", "ndaSigned", "expectedTime", "expectedDurationMins", "createdAt", "updatedAt"]
+    },
+    "DeliveryRecord": {
+      "title": "DeliveryRecord",
+      "description": "Incoming/outgoing mail, parcel, and job-seeker application file tracking entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "direction": { "type": "string", "enum": ["Incoming", "Outgoing"] },
+        "referenceCode": { "type": "string", "maxLength": 64 },
+        "referenceMode": { "type": "string", "enum": ["Auto", "Custom"] },
+        "trackingCode": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "sender": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "carrier": { "type": "string", "enum": ["UPS", "FedEx", "DHL", "USPS", "Local Courier", "Internal Mail"] },
+        "recipientId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "departmentLeadName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "packageType": { "type": "string", "enum": ["Mail", "Parcel", "Envelope", "Equipment", "Perishable", "Application File"] },
+        "isJobApplication": { "type": "boolean" },
+        "applicantName": { "type": "string", "maxLength": 120 },
+        "positionApplied": { "type": "string", "maxLength": 140 },
+        "applicantEmail": { "type": "string", "maxLength": 200 },
+        "applicantPhone": { "type": "string", "maxLength": 40 },
+        "storageBay": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "arrivedAt": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "notifiedAt": { "type": "string", "maxLength": 48 },
+        "managerNotifiedAt": { "type": "string", "maxLength": 48 },
+        "deptLeadNotifiedAt": { "type": "string", "maxLength": 48 },
+        "pickedUpAt": { "type": "string", "maxLength": 48 },
+        "status": { "type": "string", "enum": ["Received", "Action Required", "Notified", "Scheduled", "Overdue", "Collected", "Dispatched"] },
+        "requiresAction": { "type": "boolean" },
+        "actionDueTime": { "type": "string", "maxLength": 32 },
+        "linkedTaskId": { "type": "string", "maxLength": 128 },
+        "calendarSyncedAt": { "type": "string", "maxLength": 32 },
+        "calendarEventLink": { "type": "string", "maxLength": 500 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "trackingCode", "subject", "sender", "carrier", "recipientId", "recipientName", "department", "departmentLeadName", "packageType", "storageBay", "arrivedAt", "status", "requiresAction", "createdAt", "updatedAt"]
+    },
+    "DeskTaskRecord": {
+      "title": "DeskTaskRecord",
+      "description": "Task Manager item, either manually created or auto-synced from Action Required mail.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "description": { "type": "string", "maxLength": 600 },
+        "category": { "type": "string", "enum": ["Mail Action", "Visitor Prep", "Facilities", "Admin"] },
+        "priority": { "type": "string", "enum": ["High", "Normal", "Low"] },
+        "status": { "type": "string", "enum": ["To Do", "In Progress", "Completed"] },
+        "department": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "assigneeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAtLabel": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "dueTime": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "sourceMailId": { "type": "string", "maxLength": 128 },
+        "autoSyncedFromMail": { "type": "boolean" },
+        "calendarSyncedAt": { "type": "string", "maxLength": 32 },
+        "calendarEventLink": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "description", "category", "priority", "status", "department", "assigneeName", "createdBy", "createdAtLabel", "dueTime", "createdAt", "updatedAt"]
+    },
+    "NotificationRecord": {
+      "title": "NotificationRecord",
+      "description": "Manager and Department In-Charge dispatch alert.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientRole": { "type": "string", "enum": ["Manager", "Department Lead", "Admin Assistant"] },
+        "department": { "type": "string", "maxLength": 80 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "createdAtLabel": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "read": { "type": "boolean" },
+        "relatedMailId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "recipientRole", "title", "message", "createdAtLabel", "read", "createdAt", "updatedAt"]
+    },
+    "RoomRecord": {
+      "title": "RoomRecord",
+      "description": "Conference or briefing space.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "floor": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "capacity": { "type": "number" },
+        "amenities": { "type": "array" },
+        "status": { "type": "string", "enum": ["Available", "Occupied", "Reserved", "Maintenance"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "floor", "capacity", "amenities", "status", "createdAt", "updatedAt"]
+    },
+    "BookingRecord": {
+      "title": "BookingRecord",
+      "description": "Room reservation entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "roomName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "organizerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "startTime": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "endTime": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "attendeesCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["Confirmed", "In Progress", "Completed", "Cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "roomId", "roomName", "title", "organizerName", "startTime", "endTime", "attendeesCount", "status", "createdAt", "updatedAt"]
+    },
+    "StaffRecord": {
+      "title": "StaffRecord",
+      "description": "Staff and Department In-Charge directory entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "isDepartmentLead": { "type": "boolean" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "extension": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "deskLocation": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "avatarUrl": { "type": "string", "maxLength": 300 },
+        "availability": { "type": "string", "enum": ["On Site", "In Meeting", "Remote", "Out of Office"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "role", "department", "email", "extension", "deskLocation", "availability", "createdAt", "updatedAt"]
+    },
+    "ShiftNoteRecord": {
+      "title": "ShiftNoteRecord",
+      "description": "Shift handover log entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "shiftLabel": { "type": "string", "enum": ["Morning", "Afternoon", "Evening"] },
+        "createdAtLabel": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "category": { "type": "string", "enum": ["Handover", "VIP", "Facilities", "Security"] },
+        "message": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "resolved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "authorName", "shiftLabel", "createdAtLabel", "category", "message", "resolved", "createdAt", "updatedAt"]
+    },
+    "CompanyProfileRecord": {
+      "title": "CompanyProfileRecord",
+      "description": "Custom company branding, logo data URL, registration, address, and contact details for workspace and printed reports.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "companyName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "logoDataUrl": { "type": "string", "maxLength": 350000 },
+        "portraitLetterheadUrl": { "type": "string", "maxLength": 350000 },
+        "landscapeLetterheadUrl": { "type": "string", "maxLength": 350000 },
+        "registrationNumber": { "type": "string", "maxLength": 100 },
+        "address": { "type": "string", "maxLength": 300 },
+        "phone": { "type": "string", "maxLength": 64 },
+        "email": { "type": "string", "maxLength": 200 },
+        "website": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "companyName", "tagline", "logoDataUrl", "registrationNumber", "address", "phone", "email", "website", "createdAt", "updatedAt"]
+    },
+    "ScannedDocumentRecord": {
+      "title": "ScannedDocumentRecord",
+      "description": "Important scanned or uploaded front desk document stored for online vault access and offline sync.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceCode": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["Legal & NDA", "Mail & Parcel Scan", "HR & Application", "Invoices & Permits", "Facilities & Security"] },
+        "sourceMethod": { "type": "string", "enum": ["Camera Scan", "File Upload"] },
+        "mimeType": { "type": "string", "enum": ["image/jpeg", "image/png", "image/webp", "application/pdf"] },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "fileSizeBytes": { "type": "number" },
+        "fileDataUrl": { "type": "string", "minLength": 20, "maxLength": 750000 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "uploadedBy": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "scannedAt": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "linkedRef": { "type": "string", "maxLength": 64 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "referenceCode", "title", "category", "sourceMethod", "mimeType", "fileName", "fileSizeBytes", "fileDataUrl", "department", "uploadedBy", "scannedAt", "createdAt", "updatedAt"]
+    },
+    "KeyLedgerRecord": {
+      "title": "KeyLedgerRecord",
+      "description": "Physical key, RFID card, parking pass, or loaner equipment custody entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "label": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["Physical Key", "RFID Access Card", "Loaner Equipment", "Parking Pass"] },
+        "holderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "holderType": { "type": "string", "enum": ["Visitor", "Contractor", "Staff"] },
+        "linkedRef": { "type": "string", "maxLength": 64 },
+        "issuedAt": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "expectedReturnTime": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "returnedAt": { "type": "string", "maxLength": 48 },
+        "status": { "type": "string", "enum": ["Issued", "Overdue", "Returned"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "code", "label", "category", "holderName", "holderType", "issuedAt", "expectedReturnTime", "status", "createdAt", "updatedAt"]
+    },
+    "ContractorComplianceRecord": {
+      "title": "ContractorComplianceRecord",
+      "description": "Vendor/contractor safety induction, insurance certificate, and work permit record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contractorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "company": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "trade": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 200 },
+        "insurancePolicy": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "insuranceExpiry": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "inductionPassed": { "type": "boolean" },
+        "inductionExpiry": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "workPermitRef": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["Compliant", "Expiring Soon", "Expired", "Suspended"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "contractorName", "company", "trade", "phone", "email", "insurancePolicy", "insuranceExpiry", "inductionPassed", "inductionExpiry", "status", "createdAt", "updatedAt"]
+    },
+    "FacilityTicketRecord": {
+      "title": "FacilityTicketRecord",
+      "description": "Maintenance and facility issue ticket tracked from the front desk.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ticketCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "location": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "roomId": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "enum": ["HVAC & Climate", "Access & Doors", "IT & AV", "Lighting & Electrical", "Janitorial", "Safety & Security"] },
+        "priority": { "type": "string", "enum": ["Urgent", "High", "Normal"] },
+        "reportedBy": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "assignedTo": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Open", "In Progress", "Resolved"] },
+        "createdAtLabel": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "resolvedAtLabel": { "type": "string", "maxLength": 48 },
+        "linkedTaskId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "ticketCode", "title", "location", "category", "priority", "reportedBy", "assignedTo", "status", "createdAtLabel", "createdAt", "updatedAt"]
+    },
+    "MusterSessionRecord": {
+      "title": "MusterSessionRecord",
+      "description": "Emergency evacuation muster roll-call session and headcount log.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "drillCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "startedAtLabel": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "completedAtLabel": { "type": "string", "maxLength": 48 },
+        "initiatedBy": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Active", "Completed"] },
+        "totalExpected": { "type": "number" },
+        "accountedIds": { "type": "array" },
+        "missingNames": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "drillCode", "reason", "startedAtLabel", "initiatedBy", "status", "totalExpected", "accountedIds", "missingNames", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Workspace preferences and auto-checkout configuration per signed-in user."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated user PII document."
+    },
+    "/users/{userId}/company/{docId}": {
+      "schema": { "$ref": "#/entities/CompanyProfileRecord" },
+      "description": "Custom company profile, logo, and report header metadata (writable by Super Admin only)."
+    },
+    "/users/{userId}/visitors/{visitorId}": {
+      "schema": { "$ref": "#/entities/VisitorRecord" },
+      "description": "Visitors belonging to the user's front desk workspace."
+    },
+    "/users/{userId}/deliveries/{deliveryId}": {
+      "schema": { "$ref": "#/entities/DeliveryRecord" },
+      "description": "Incoming mail and deliveries belonging to the user's front desk workspace."
+    },
+    "/users/{userId}/documents/{documentId}": {
+      "schema": { "$ref": "#/entities/ScannedDocumentRecord" },
+      "description": "Important scanned and uploaded documents archived in online storage."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/DeskTaskRecord" },
+      "description": "Admin tasks belonging to the user's front desk workspace."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationRecord" },
+      "description": "Dispatch alerts belonging to the user's front desk workspace."
+    },
+    "/users/{userId}/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/RoomRecord" },
+      "description": "Rooms belonging to the user's front desk workspace."
+    },
+    "/users/{userId}/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/BookingRecord" },
+      "description": "Room bookings belonging to the user's front desk workspace."
+    },
+    "/users/{userId}/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffRecord" },
+      "description": "Staff directory entries belonging to the user's front desk workspace."
+    },
+    "/users/{userId}/shiftNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/ShiftNoteRecord" },
+      "description": "Shift handover notes belonging to the user's front desk workspace."
+    },
+    "/users/{userId}/keysLedger/{keyId}": {
+      "schema": { "$ref": "#/entities/KeyLedgerRecord" },
+      "description": "Physical keys, access cards, and loaner equipment issued at the front desk."
+    },
+    "/users/{userId}/contractors/{contractorId}": {
+      "schema": { "$ref": "#/entities/ContractorComplianceRecord" },
+      "description": "Contractor safety induction and insurance compliance records."
+    },
+    "/users/{userId}/facilityTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/FacilityTicketRecord" },
+      "description": "Maintenance and facility issue tickets logged by front desk coordinators."
+    },
+    "/users/{userId}/musterLogs/{musterId}": {
+      "schema": { "$ref": "#/entities/MusterSessionRecord" },
+      "description": "Emergency evacuation muster roll-call sessions and audit logs."
+    }
+  }
+}

@@ -1,0 +1,1139 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Fail-Closed Fallback
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -----------------------------------------------------------------------
+    // Core Helpers
+    // -----------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'AEbangsi@gmail.com'
+      );
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function userExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isReqStr(data, key, minLen, maxLen) {
+      return (key in data) &&
+        data[key] is string &&
+        data[key].size() >= minLen &&
+        data[key].size() <= maxLen;
+    }
+
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptBool(data, key) {
+      return !(key in data) || (data[key] is bool);
+    }
+
+    function isOptNum(data, key) {
+      return !(key in data) || (data[key] is number);
+    }
+
+    function isStrList(data, key, maxItems) {
+      return (key in data) &&
+        data[key] is list &&
+        data[key].size() <= maxItems &&
+        (data[key].size() == 0 || data[key][0] is string);
+    }
+
+    // -----------------------------------------------------------------------
+    // Entity Validators
+    // -----------------------------------------------------------------------
+    function isValidUserWorkspace(data) {
+      let required = [
+        'ownerId', 'displayName', 'activeRole',
+        'autoCheckoutEnabled', 'defaultDurationMins', 'theme',
+        'createdAt', 'updatedAt'
+      ];
+      let allowed = [
+        'ownerId', 'displayName', 'activeRole',
+        'autoCheckoutEnabled', 'defaultDurationMins', 'theme',
+        'language', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(required) &&
+        data.keys().hasOnly(allowed) &&
+        isValidId(data.ownerId) &&
+        isReqStr(data, 'displayName', 1, 120) &&
+        data.activeRole in ['Super Admin', 'Admin Assistant', 'Manager', 'Department Lead', 'Front Desk Attendant'] &&
+        data.autoCheckoutEnabled is bool &&
+        data.defaultDurationMins is number &&
+        data.defaultDurationMins >= 5 &&
+        data.defaultDurationMins <= 1440 &&
+        data.theme in ['light', 'dark'] &&
+        (!('language' in data) || data.language in ['en', 'fr', 'de', 'es', 'pt', 'ar', 'ha', 'sw', 'it', 'zh']) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      let required = ['ownerId', 'email', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(required) &&
+        data.keys().hasOnly(required) &&
+        isValidId(data.ownerId) &&
+        isReqStr(data, 'email', 3, 200) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCompanyProfile(data) {
+      let required = [
+        'ownerId', 'companyName', 'tagline', 'logoDataUrl',
+        'registrationNumber', 'address', 'phone', 'email', 'website',
+        'createdAt', 'updatedAt'
+      ];
+      let allowed = [
+        'ownerId', 'companyName', 'tagline', 'logoDataUrl',
+        'portraitLetterheadUrl', 'landscapeLetterheadUrl',
+        'registrationNumber', 'address', 'phone', 'email', 'website',
+        'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(required) &&
+        data.keys().hasOnly(allowed) &&
+        isValidId(data.ownerId) &&
+        isReqStr(data, 'companyName', 1, 160) &&
+        data.tagline is string && data.tagline.size() <= 200 &&
+        data.logoDataUrl is string &&
+        data.logoDataUrl.size() <= 350000 &&
+        (data.logoDataUrl == '' || data.logoDataUrl.matches('^data:image/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$')) &&
+        (!('portraitLetterheadUrl' in data) || (data.portraitLetterheadUrl is string && data.portraitLetterheadUrl.size() <= 350000 && (data.portraitLetterheadUrl == '' || data.portraitLetterheadUrl.matches('^data:image/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$')))) &&
+        (!('landscapeLetterheadUrl' in data) || (data.landscapeLetterheadUrl is string && data.landscapeLetterheadUrl.size() <= 350000 && (data.landscapeLetterheadUrl == '' || data.landscapeLetterheadUrl.matches('^data:image/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$')))) &&
+        data.registrationNumber is string && data.registrationNumber.size() <= 100 &&
+        data.address is string && data.address.size() <= 300 &&
+        data.phone is string && data.phone.size() <= 64 &&
+        data.email is string && data.email.size() <= 200 &&
+        data.website is string && data.website.size() <= 240 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVisitor(data) {
+      let required = [
+        'ownerId', 'badgeCode', 'fullName', 'company', 'purpose',
+        'hostId', 'hostName', 'status', 'ndaSigned',
+        'expectedTime', 'expectedDurationMins', 'createdAt', 'updatedAt'
+      ];
+      let allowed = [
+        'ownerId', 'badgeCode', 'fullName', 'company', 'purpose',
+        'hostId', 'hostName', 'status', 'ndaSigned',
+        'expectedTime', 'expectedDurationMins', 'createdAt', 'updatedAt',
+        'email', 'phone', 'checkInTime', 'checkInTimestamp',
+        'checkOutTime', 'autoCheckedOut', 'notifiedAt', 'notes'
+      ];
+      return data.keys().hasAll(required) &&
+        data.keys().hasOnly(allowed) &&
+        isValidId(data.ownerId) &&
+        isReqStr(data, 'badgeCode', 2, 32) &&
+        isReqStr(data, 'fullName', 1, 120) &&
+        isReqStr(data, 'company', 1, 120) &&
+        data.purpose in ['Meeting', 'Interview', 'Contractor', 'Delivery', 'Tour'] &&
+        isReqStr(data, 'hostId', 1, 128) &&
+        isReqStr(data, 'hostName', 1, 120) &&
+        data.status in ['Expected', 'Checked In', 'Checked Out'] &&
+        data.ndaSigned is bool &&
+        isReqStr(data, 'expectedTime', 1, 32) &&
+        data.expectedDurationMins is number &&
+        data.expectedDurationMins >= 5 &&
+        data.expectedDurationMins <= 1440 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        isOptStr(data, 'email', 200) &&
+        isOptStr(data, 'phone', 40) &&
+        isOptStr(data, 'checkInTime', 32) &&
+        isOptNum(data, 'checkInTimestamp') &&
+        isOptStr(data, 'checkOutTime', 32) &&
+        isOptBool(data, 'autoCheckedOut') &&
+        isOptStr(data, 'notifiedAt', 32) &&
+        isOptStr(data, 'notes', 500);
+    }
+
+    function isValidDelivery(data) {
+      let required = [
+        'ownerId', 'trackingCode', 'subject', 'sender', 'carrier',
+        'recipientId', 'recipientName', 'department', 'departmentLeadName',
+        'packageType', 'storageBay', 'arrivedAt', 'status', 'requiresAction',
+        'createdAt', 'updatedAt'
+      ];
+      let allowed = [
+        'ownerId', 'direction', 'referenceCode', 'referenceMode',
+        'trackingCode', 'subject', 'sender', 'carrier',
+        'recipientId', 'recipientName', 'department', 'departmentLeadName',
+        'packageType', 'isJobApplication', 'applicantName', 'positionApplied',
+        'applicantEmail', 'applicantPhone',
+        'storageBay', 'arrivedAt', 'status', 'requiresAction',
+        'createdAt', 'updatedAt',
+        'notifiedAt', 'managerNotifiedAt', 'deptLeadNotifiedAt',
+        'pickedUpAt', 'actionDueTime', 'linkedTaskId',
+        'calendarSyncedAt', 'calendarEventLink', 'notes'
+      ];
+      return data.keys().hasAll(required) &&
+        data.keys().hasOnly(allowed) &&
+        isValidId(data.ownerId) &&
+        (!('direction' in data) || data.direction in ['Incoming', 'Outgoing']) &&
+        isOptStr(data, 'referenceCode', 64) &&
+        (!('referenceMode' in data) || data.referenceMode in ['Auto', 'Custom']) &&
+        isReqStr(data, 'trackingCode', 1, 64) &&
+        isReqStr(data, 'subject', 1, 160) &&
+        isReqStr(data, 'sender', 1, 120) &&
+        data.carrier in ['UPS', 'FedEx', 'DHL', 'USPS', 'Local Courier', 'Internal Mail'] &&
+        isReqStr(data, 'recipientId', 1, 128) &&
+        isReqStr(data, 'recipientName', 1, 120) &&
+        isReqStr(data, 'department', 1, 80) &&
+        isReqStr(data, 'departmentLeadName', 1, 120) &&
+        data.packageType in ['Mail', 'Parcel', 'Envelope', 'Equipment', 'Perishable', 'Application File'] &&
+        isOptBool(data, 'isJobApplication') &&
+        isOptStr(data, 'applicantName', 120) &&
+        isOptStr(data, 'positionApplied', 140) &&
+        isOptStr(data, 'applicantEmail', 200) &&
+        isOptStr(data, 'applicantPhone', 40) &&
+        isReqStr(data, 'storageBay', 1, 64) &&
+        isReqStr(data, 'arrivedAt', 1, 48) &&
+        data.status in ['Received', 'Action Required', 'Notified', 'Scheduled', 'Overdue', 'Collected', 'Dispatched'] &&
+        data.requiresAction is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        isOptStr(data, 'notifiedAt', 48) &&
+        isOptStr(data, 'managerNotifiedAt', 48) &&
+        isOptStr(data, 'deptLeadNotifiedAt', 48) &&
+        isOptStr(data, 'pickedUpAt', 48) &&
+        isOptStr(data, 'actionDueTime', 32) &&
+        isOptStr(data, 'linkedTaskId', 128) &&
+        isOptStr(data, 'calendarSyncedAt', 32) &&
+        isOptStr(data, 'calendarEventLink', 500) &&
+        isOptStr(data, 'notes', 500);
+    }
+
+    function isValidScannedDocument(data) {
+      let required = [
+        'ownerId', 'referenceCode', 'title', 'category', 'sourceMethod',
+        'mimeType', 'fileName', 'fileSizeBytes', 'fileDataUrl',
+        'department', 'uploadedBy', 'scannedAt', 'createdAt', 'updatedAt'
+      ];
+      let allowed = [
+        'ownerId', 'referenceCode', 'title', 'category', 'sourceMethod',
+        'mimeType', 'fileName', 'fileSizeBytes', 'fileDataUrl',
+        'department', 'uploadedBy', 'scannedAt', 'linkedRef', 'notes',
+        'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(required) &&
+        data.keys().hasOnly(allowed) &&
+        isValidId(data.ownerId) &&
+        isReqStr(data, 'referenceCode', 1, 64) &&
+        isReqStr(data, 'title', 1, 160) &&
+        data.category in ['Legal & NDA', 'Mail & Parcel Scan', 'HR & Application', 'Invoices & Permits', 'Facilities & Security'] &&
+        data.sourceMethod in ['Camera Scan', 'File Upload'] &&
+        data.mimeType in ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] &&
+        isReqStr(data, 'fileName', 1, 180) &&
+        data.fileSizeBytes is number &&
+        data.fileSizeBytes >= 1 &&
+        data.fileSizeBytes <= 750000 &&
+        data.fileDataUrl is string &&
+        data.fileDataUrl.size() >= 20 &&
+        data.fileDataUrl.size() <= 750000 &&
+        data.fileDataUrl.matches('^data:(image/(png|jpeg|jpg|webp)|application/pdf);base64,[A-Za-z0-9+/=]+$') &&
+        isReqStr(data, 'department', 1, 80) &&
+        isReqStr(data, 'uploadedBy', 1, 120) &&
+        isReqStr(data, 'scannedAt', 1, 48) &&
+        isOptStr(data, 'linkedRef', 64) &&
+        isOptStr(data, 'notes', 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDeskTask(data) {
+      let required = [
+        'ownerId', 'title', 'description', 'category', 'priority',
+        'status', 'department', 'assigneeName', 'createdBy',
+        'createdAtLabel', 'dueTime', 'createdAt', 'updatedAt'
+      ];
+      let allowed = [
+        'ownerId', 'title', 'description', 'category', 'priority',
+        'status', 'department', 'assigneeName', 'createdBy',
+        'createdAtLabel', 'dueTime', 'createdAt', 'updatedAt',
+        'sourceMailId', 'autoSyncedFromMail', 'calendarSyncedAt', 'calendarEventLink'
+      ];
+      return data.keys().hasAll(required) &&
+        data.keys().hasOnly(allowed) &&
+        isValidId(data.ownerId) &&
+        isReqStr(data, 'title', 1, 180) &&
+        data.description is string &&
+        data.description.size() <= 600 &&
+        data.category in ['Mail Action', 'Visitor Prep', 'Facilities', 'Admin'] &&
+        data.priority in ['High', 'Normal', 'Low'] &&
+        data.status in ['To Do', 'In Progress', 'Completed'] &&
+        isReqStr(data, 'department', 1, 80) &&
+        isReqStr(data, 'assigneeName', 1, 120) &&
+        isReqStr(data, 'createdBy', 1, 120) &&
+        isReqStr(data, 'createdAtLabel', 1, 48) &&
+        isReqStr(data, 'dueTime', 1, 32) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        isOptStr(data, 'sourceMailId', 128) &&
+        isOptBool(data, 'autoSyncedFromMail') &&
+        isOptStr(data, 'calendarSyncedAt', 32) &&
+        isOptStr(data, 'calendarEventLink', 500);
+    }
+
+    function isValidNotification(data) {
+      let required = [
+        'ownerId', 'recipientRole', 'title', 'message',
+        'createdAtLabel', 'read', 'createdAt', 'updatedAt'
+      ];
+      let allowed = [
+        'ownerId', 'recipientRole', 'title', 'message',
+        'createdAtLabel', 'read', 'createdAt', 'updatedAt',
+        'department', 'relatedMailId'
+      ];
+      return data.keys().hasAll(required) &&
+        data.keys().hasOnly(allowed) &&
+        isValidId(data.ownerId) &&
+        data.recipientRole in ['Manager', 'Department Lead', 'Admin Assistant'] &&
+        isReqStr(data, 'title', 1, 160) &&
+        isReqStr(data, 'message', 1, 500) &&
+        isReqStr(data, 'createdAtLabel', 1, 48) &&
+        data.read is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        isOptStr(data, 'department', 80) &&
+        isOptStr(data, 'relatedMailId', 128);
+    }
+
+    function isValidRoom(data) {
+      let required = [
+        'ownerId', 'name', 'floor', 'capacity', 'amenities',
+        'status', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(required) &&
+        data.keys().hasOnly(required) &&
+        isValidId(data.ownerId) &&
+        isReqStr(data, 'name', 1, 120) &&
+        isReqStr(data, 'floor', 1, 64) &&
+        data.capacity is number &&
+        data.capacity >= 1 &&
+        data.capacity <= 500 &&
+        data.amenities is list &&
+        data.amenities.size() <= 20 &&
+        data.status in ['Available', 'Occupied', 'Reserved', 'Maintenance'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data) {
+      let required = [
+        'ownerId', 'roomId', 'roomName', 'title', 'organizerName',
+        'startTime', 'endTime', 'attendeesCount', 'status',
+        'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(required) &&
+        data.keys().hasOnly(required) &&
+        isValidId(data.ownerId) &&
+        isReqStr(data, 'roomId', 1, 128) &&
+        isReqStr(data, 'roomName', 1, 120) &&
+        isReqStr(data, 'title', 1, 160) &&
+        isReqStr(data, 'organizerName', 1, 120) &&
+        isReqStr(data, 'startTime', 1, 32) &&
+        isReqStr(data, 'endTime', 1, 32) &&
+        data.attendeesCount is number &&
+        data.attendeesCount >= 1 &&
+        data.attendeesCount <= 500 &&
+        data.status in ['Confirmed', 'In Progress', 'Completed', 'Cancelled'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStaff(data) {
+      let required = [
+        'ownerId', 'name', 'role', 'department', 'email',
+        'extension', 'deskLocation', 'availability', 'createdAt', 'updatedAt'
+      ];
+      let allowed = [
+        'ownerId', 'name', 'role', 'department', 'email', 'phone',
+        'extension', 'deskLocation', 'availability', 'createdAt', 'updatedAt',
+        'isDepartmentLead', 'avatarUrl'
+      ];
+      return data.keys().hasAll(required) &&
+        data.keys().hasOnly(allowed) &&
+        isValidId(data.ownerId) &&
+        isReqStr(data, 'name', 1, 120) &&
+        isReqStr(data, 'role', 1, 120) &&
+        isReqStr(data, 'department', 1, 80) &&
+        isReqStr(data, 'email', 3, 200) &&
+        isOptStr(data, 'phone', 40) &&
+        isReqStr(data, 'extension', 1, 24) &&
+        isReqStr(data, 'deskLocation', 1, 120) &&
+        data.availability in ['On Site', 'In Meeting', 'Remote', 'Out of Office'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        isOptBool(data, 'isDepartmentLead') &&
+        isOptStr(data, 'avatarUrl', 300);
+    }
+
+    function isValidShiftNote(data) {
+      let required = [
+        'ownerId', 'authorName', 'shiftLabel', 'createdAtLabel',
+        'category', 'message', 'resolved', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(required) &&
+        data.keys().hasOnly(required) &&
+        isValidId(data.ownerId) &&
+        isReqStr(data, 'authorName', 1, 120) &&
+        data.shiftLabel in ['Morning', 'Afternoon', 'Evening'] &&
+        isReqStr(data, 'createdAtLabel', 1, 48) &&
+        data.category in ['Handover', 'VIP', 'Facilities', 'Security'] &&
+        isReqStr(data, 'message', 1, 600) &&
+        data.resolved is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidKeyLedger(data) {
+      let required = [
+        'ownerId', 'code', 'label', 'category', 'holderName',
+        'holderType', 'issuedAt', 'expectedReturnTime', 'status',
+        'createdAt', 'updatedAt'
+      ];
+      let allowed = [
+        'ownerId', 'code', 'label', 'category', 'holderName',
+        'holderType', 'linkedRef', 'issuedAt', 'expectedReturnTime',
+        'returnedAt', 'status', 'notes', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(required) &&
+        data.keys().hasOnly(allowed) &&
+        isValidId(data.ownerId) &&
+        isReqStr(data, 'code', 1, 40) &&
+        isReqStr(data, 'label', 1, 140) &&
+        data.category in ['Physical Key', 'RFID Access Card', 'Loaner Equipment', 'Parking Pass'] &&
+        isReqStr(data, 'holderName', 1, 120) &&
+        data.holderType in ['Visitor', 'Contractor', 'Staff'] &&
+        isOptStr(data, 'linkedRef', 64) &&
+        isReqStr(data, 'issuedAt', 1, 48) &&
+        isReqStr(data, 'expectedReturnTime', 1, 32) &&
+        isOptStr(data, 'returnedAt', 48) &&
+        data.status in ['Issued', 'Overdue', 'Returned'] &&
+        isOptStr(data, 'notes', 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidContractor(data) {
+      let required = [
+        'ownerId', 'contractorName', 'company', 'trade', 'phone',
+        'email', 'insurancePolicy', 'insuranceExpiry', 'inductionPassed',
+        'inductionExpiry', 'status', 'createdAt', 'updatedAt'
+      ];
+      let allowed = [
+        'ownerId', 'contractorName', 'company', 'trade', 'phone',
+        'email', 'insurancePolicy', 'insuranceExpiry', 'inductionPassed',
+        'inductionExpiry', 'workPermitRef', 'status', 'notes',
+        'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(required) &&
+        data.keys().hasOnly(allowed) &&
+        isValidId(data.ownerId) &&
+        isReqStr(data, 'contractorName', 1, 120) &&
+        isReqStr(data, 'company', 1, 140) &&
+        isReqStr(data, 'trade', 1, 100) &&
+        data.phone is string && data.phone.size() <= 40 &&
+        data.email is string && data.email.size() <= 200 &&
+        isReqStr(data, 'insurancePolicy', 1, 80) &&
+        isReqStr(data, 'insuranceExpiry', 4, 32) &&
+        data.inductionPassed is bool &&
+        isReqStr(data, 'inductionExpiry', 4, 32) &&
+        isOptStr(data, 'workPermitRef', 64) &&
+        data.status in ['Compliant', 'Expiring Soon', 'Expired', 'Suspended'] &&
+        isOptStr(data, 'notes', 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFacilityTicket(data) {
+      let required = [
+        'ownerId', 'ticketCode', 'title', 'location', 'category',
+        'priority', 'reportedBy', 'assignedTo', 'status',
+        'createdAtLabel', 'createdAt', 'updatedAt'
+      ];
+      let allowed = [
+        'ownerId', 'ticketCode', 'title', 'location', 'roomId', 'category',
+        'priority', 'reportedBy', 'assignedTo', 'status',
+        'createdAtLabel', 'resolvedAtLabel', 'linkedTaskId', 'notes',
+        'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(required) &&
+        data.keys().hasOnly(allowed) &&
+        isValidId(data.ownerId) &&
+        isReqStr(data, 'ticketCode', 1, 40) &&
+        isReqStr(data, 'title', 1, 160) &&
+        isReqStr(data, 'location', 1, 120) &&
+        isOptStr(data, 'roomId', 128) &&
+        data.category in ['HVAC & Climate', 'Access & Doors', 'IT & AV', 'Lighting & Electrical', 'Janitorial', 'Safety & Security'] &&
+        data.priority in ['Urgent', 'High', 'Normal'] &&
+        isReqStr(data, 'reportedBy', 1, 120) &&
+        isReqStr(data, 'assignedTo', 1, 120) &&
+        data.status in ['Open', 'In Progress', 'Resolved'] &&
+        isReqStr(data, 'createdAtLabel', 1, 48) &&
+        isOptStr(data, 'resolvedAtLabel', 48) &&
+        isOptStr(data, 'linkedTaskId', 128) &&
+        isOptStr(data, 'notes', 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMusterSession(data) {
+      let required = [
+        'ownerId', 'drillCode', 'reason', 'startedAtLabel', 'initiatedBy',
+        'status', 'totalExpected', 'accountedIds', 'missingNames',
+        'createdAt', 'updatedAt'
+      ];
+      let allowed = [
+        'ownerId', 'drillCode', 'reason', 'startedAtLabel', 'completedAtLabel',
+        'initiatedBy', 'status', 'totalExpected', 'accountedIds', 'missingNames',
+        'notes', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(required) &&
+        data.keys().hasOnly(allowed) &&
+        isValidId(data.ownerId) &&
+        isReqStr(data, 'drillCode', 1, 40) &&
+        isReqStr(data, 'reason', 1, 160) &&
+        isReqStr(data, 'startedAtLabel', 1, 48) &&
+        isOptStr(data, 'completedAtLabel', 48) &&
+        isReqStr(data, 'initiatedBy', 1, 120) &&
+        data.status in ['Active', 'Completed'] &&
+        data.totalExpected is number &&
+        data.totalExpected >= 0 &&
+        data.totalExpected <= 500 &&
+        isStrList(data, 'accountedIds', 200) &&
+        isStrList(data, 'missingNames', 200) &&
+        isOptStr(data, 'notes', 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // -----------------------------------------------------------------------
+    // Super Admin Registry (Read-only self check)
+    // -----------------------------------------------------------------------
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isVerified() && request.auth.uid == adminId;
+      allow list, write: if false;
+    }
+
+    // -----------------------------------------------------------------------
+    // User Workspace Root & Subcollections
+    // -----------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isVerified() &&
+        request.auth.uid == userId &&
+        resource.data.ownerId == request.auth.uid;
+
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserWorkspace(incoming()) &&
+        (incoming().activeRole != 'Super Admin' || isAdmin()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        isValidId(userId) &&
+        (isOwner(userId) || isAdmin()) &&
+        isValidUserWorkspace(incoming()) &&
+        (incoming().activeRole != 'Super Admin' || isAdmin()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['activeRole', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['autoCheckoutEnabled', 'defaultDurationMins', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['theme', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['language', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'activeRole', 'autoCheckoutEnabled', 'defaultDurationMins', 'theme', 'language', 'updatedAt'])
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+
+      // Isolated Private Info
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+        allow list: if isVerified() &&
+          request.auth.uid == userId &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) &&
+          isValidId(docId) &&
+          isOwner(userId) &&
+          userExists(userId) &&
+          isValidUserPrivateInfo(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn() &&
+          request.auth.token.email_verified == true &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          (isOwner(userId) || isAdmin()) &&
+          userExists(userId) &&
+          isValidUserPrivateInfo(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(docId) && isAdmin();
+      }
+
+      // Custom Company Branding & Report Metadata (Editable by Super Admin ONLY)
+      match /company/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+        allow list: if isVerified() &&
+          request.auth.uid == userId &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) &&
+          isValidId(docId) &&
+          (isAdmin() || isOwner(userId)) &&
+          userExists(userId) &&
+          isValidCompanyProfile(incoming()) &&
+          incoming().ownerId == userId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn() &&
+          request.auth.token.email_verified == true &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          (isAdmin() || isOwner(userId)) &&
+          userExists(userId) &&
+          isValidCompanyProfile(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'companyName', 'tagline', 'logoDataUrl', 'portraitLetterheadUrl', 'landscapeLetterheadUrl', 'registrationNumber',
+            'address', 'phone', 'email', 'website', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(userId) && isValidId(docId) && (isAdmin() || isOwner(userId));
+      }
+
+      // Visitors
+      match /visitors/{visitorId} {
+        allow get: if isValidId(userId) && isValidId(visitorId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+        allow list: if isVerified() &&
+          request.auth.uid == userId &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) &&
+          isValidId(visitorId) &&
+          isOwner(userId) &&
+          userExists(userId) &&
+          isValidVisitor(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn() &&
+          request.auth.token.email_verified == true &&
+          isValidId(userId) &&
+          isValidId(visitorId) &&
+          (isOwner(userId) || isAdmin()) &&
+          userExists(userId) &&
+          isValidVisitor(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (existing().status != 'Checked Out' || isAdmin()) &&
+          (
+            // Action 1: Check-in
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'checkInTime', 'checkInTimestamp', 'autoCheckedOut', 'notifiedAt', 'updatedAt'
+            ]) ||
+            // Action 2: Manual or Auto-Checkout
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'checkOutTime', 'autoCheckedOut', 'updatedAt'
+            ]) ||
+            // Action 3: Notify Host
+            incoming().diff(existing()).affectedKeys().hasOnly(['notifiedAt', 'updatedAt']) ||
+            // Action 4: Toggle NDA
+            incoming().diff(existing()).affectedKeys().hasOnly(['ndaSigned', 'updatedAt']) ||
+            // Action 5: Edit Visitor Info
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'company', 'email', 'phone', 'purpose',
+              'hostId', 'hostName', 'expectedTime', 'expectedDurationMins', 'notes', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isValidId(userId) && isValidId(visitorId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+      }
+
+      // Mail & Deliveries (Incoming, Outgoing, Application Files)
+      match /deliveries/{deliveryId} {
+        allow get: if isValidId(userId) && isValidId(deliveryId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+        allow list: if isVerified() &&
+          request.auth.uid == userId &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) &&
+          isValidId(deliveryId) &&
+          isOwner(userId) &&
+          userExists(userId) &&
+          isValidDelivery(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn() &&
+          request.auth.token.email_verified == true &&
+          isValidId(userId) &&
+          isValidId(deliveryId) &&
+          (isOwner(userId) || isAdmin()) &&
+          userExists(userId) &&
+          isValidDelivery(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (existing().status != 'Collected' || isAdmin()) &&
+          (
+            // Action 1: Status update & optional auto-task link / pickup time
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'requiresAction', 'linkedTaskId', 'pickedUpAt', 'updatedAt'
+            ]) ||
+            // Action 2: Notify Recipient & Department Lead
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'notifiedAt', 'deptLeadNotifiedAt', 'updatedAt'
+            ]) ||
+            // Action 3: Confirm Pickup / Collection
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'pickedUpAt', 'updatedAt'
+            ]) ||
+            // Action 4: Google Calendar Sync
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'calendarSyncedAt', 'calendarEventLink', 'updatedAt'
+            ]) ||
+            // Action 5: Edit Mail / Reference / Direction / Application Details
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'direction', 'referenceCode', 'referenceMode', 'trackingCode',
+              'subject', 'sender', 'carrier', 'recipientId', 'recipientName',
+              'department', 'departmentLeadName', 'packageType', 'storageBay',
+              'isJobApplication', 'applicantName', 'positionApplied',
+              'applicantEmail', 'applicantPhone', 'notes', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isValidId(userId) && isValidId(deliveryId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+      }
+
+      // Scanned Documents Vault (Camera Scan & File Upload)
+      match /documents/{documentId} {
+        allow get: if isValidId(userId) && isValidId(documentId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+        allow list: if isVerified() &&
+          request.auth.uid == userId &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) &&
+          isValidId(documentId) &&
+          isOwner(userId) &&
+          userExists(userId) &&
+          isValidScannedDocument(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn() &&
+          request.auth.token.email_verified == true &&
+          isValidId(userId) &&
+          isValidId(documentId) &&
+          (isOwner(userId) || isAdmin()) &&
+          userExists(userId) &&
+          isValidScannedDocument(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'referenceCode', 'title', 'category', 'department', 'linkedRef', 'notes', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(userId) && isValidId(documentId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+      }
+
+      // Task Manager
+      match /tasks/{taskId} {
+        allow get: if isValidId(userId) && isValidId(taskId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+        allow list: if isVerified() &&
+          request.auth.uid == userId &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) &&
+          isValidId(taskId) &&
+          isOwner(userId) &&
+          userExists(userId) &&
+          isValidDeskTask(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn() &&
+          request.auth.token.email_verified == true &&
+          isValidId(userId) &&
+          isValidId(taskId) &&
+          (isOwner(userId) || isAdmin()) &&
+          userExists(userId) &&
+          isValidDeskTask(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['calendarSyncedAt', 'calendarEventLink', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'category', 'priority', 'department', 'assigneeName', 'dueTime', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isValidId(userId) && isValidId(taskId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+      }
+
+      // Dispatch Notifications
+      match /notifications/{notificationId} {
+        allow get: if isValidId(userId) && isValidId(notificationId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+        allow list: if isVerified() &&
+          request.auth.uid == userId &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) &&
+          isValidId(notificationId) &&
+          isOwner(userId) &&
+          userExists(userId) &&
+          isValidNotification(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn() &&
+          request.auth.token.email_verified == true &&
+          isValidId(userId) &&
+          isValidId(notificationId) &&
+          (isOwner(userId) || isAdmin()) &&
+          userExists(userId) &&
+          isValidNotification(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(notificationId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+      }
+
+      // Rooms
+      match /rooms/{roomId} {
+        allow get: if isValidId(userId) && isValidId(roomId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+        allow list: if isVerified() &&
+          request.auth.uid == userId &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) &&
+          isValidId(roomId) &&
+          isOwner(userId) &&
+          userExists(userId) &&
+          isValidRoom(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn() &&
+          request.auth.token.email_verified == true &&
+          isValidId(userId) &&
+          isValidId(roomId) &&
+          (isOwner(userId) || isAdmin()) &&
+          userExists(userId) &&
+          isValidRoom(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(roomId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+      }
+
+      // Bookings
+      match /bookings/{bookingId} {
+        allow get: if isValidId(userId) && isValidId(bookingId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+        allow list: if isVerified() &&
+          request.auth.uid == userId &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) &&
+          isValidId(bookingId) &&
+          isOwner(userId) &&
+          userExists(userId) &&
+          isValidBooking(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn() &&
+          request.auth.token.email_verified == true &&
+          isValidId(userId) &&
+          isValidId(bookingId) &&
+          (isOwner(userId) || isAdmin()) &&
+          userExists(userId) &&
+          isValidBooking(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          ((existing().status != 'Completed' && existing().status != 'Cancelled') || isAdmin()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(bookingId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+      }
+
+      // Staff Directory
+      match /staff/{staffId} {
+        allow get: if isValidId(userId) && isValidId(staffId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+        allow list: if isVerified() &&
+          request.auth.uid == userId &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) &&
+          isValidId(staffId) &&
+          isOwner(userId) &&
+          userExists(userId) &&
+          isValidStaff(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn() &&
+          request.auth.token.email_verified == true &&
+          isValidId(userId) &&
+          isValidId(staffId) &&
+          (isOwner(userId) || isAdmin()) &&
+          userExists(userId) &&
+          isValidStaff(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['availability', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(staffId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+      }
+
+      // Shift Handover Notes
+      match /shiftNotes/{noteId} {
+        allow get: if isValidId(userId) && isValidId(noteId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+        allow list: if isVerified() &&
+          request.auth.uid == userId &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) &&
+          isValidId(noteId) &&
+          isOwner(userId) &&
+          userExists(userId) &&
+          isValidShiftNote(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn() &&
+          request.auth.token.email_verified == true &&
+          isValidId(userId) &&
+          isValidId(noteId) &&
+          (isOwner(userId) || isAdmin()) &&
+          userExists(userId) &&
+          isValidShiftNote(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['resolved', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(noteId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+      }
+
+      // Key, Access Card & Equipment Ledger
+      match /keysLedger/{keyId} {
+        allow get: if isValidId(userId) && isValidId(keyId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+        allow list: if isVerified() &&
+          request.auth.uid == userId &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) &&
+          isValidId(keyId) &&
+          isOwner(userId) &&
+          userExists(userId) &&
+          isValidKeyLedger(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn() &&
+          request.auth.token.email_verified == true &&
+          isValidId(userId) &&
+          isValidId(keyId) &&
+          (isOwner(userId) || isAdmin()) &&
+          userExists(userId) &&
+          isValidKeyLedger(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (existing().status != 'Returned' || isAdmin()) &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'returnedAt', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'expectedReturnTime', 'notes', 'updatedAt'])
+          );
+
+        allow delete: if isValidId(userId) && isValidId(keyId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+      }
+
+      // Contractor Compliance & Safety Inductions
+      match /contractors/{contractorId} {
+        allow get: if isValidId(userId) && isValidId(contractorId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+        allow list: if isVerified() &&
+          request.auth.uid == userId &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) &&
+          isValidId(contractorId) &&
+          isOwner(userId) &&
+          userExists(userId) &&
+          isValidContractor(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn() &&
+          request.auth.token.email_verified == true &&
+          isValidId(userId) &&
+          isValidId(contractorId) &&
+          (isOwner(userId) || isAdmin()) &&
+          userExists(userId) &&
+          isValidContractor(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'contractorName', 'company', 'trade', 'phone', 'email',
+              'insurancePolicy', 'insuranceExpiry', 'inductionPassed',
+              'inductionExpiry', 'workPermitRef', 'status', 'notes', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isValidId(userId) && isValidId(contractorId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+      }
+
+      // Maintenance & Facility Ticketing
+      match /facilityTickets/{ticketId} {
+        allow get: if isValidId(userId) && isValidId(ticketId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+        allow list: if isVerified() &&
+          request.auth.uid == userId &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) &&
+          isValidId(ticketId) &&
+          isOwner(userId) &&
+          userExists(userId) &&
+          isValidFacilityTicket(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn() &&
+          request.auth.token.email_verified == true &&
+          isValidId(userId) &&
+          isValidId(ticketId) &&
+          (isOwner(userId) || isAdmin()) &&
+          userExists(userId) &&
+          isValidFacilityTicket(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (existing().status != 'Resolved' || isAdmin()) &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolvedAtLabel', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['priority', 'assignedTo', 'notes', 'linkedTaskId', 'updatedAt'])
+          );
+
+        allow delete: if isValidId(userId) && isValidId(ticketId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+      }
+
+      // Emergency Muster & Evacuation Roll-Call Logs
+      match /musterLogs/{musterId} {
+        allow get: if isValidId(userId) && isValidId(musterId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+        allow list: if isVerified() &&
+          request.auth.uid == userId &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) &&
+          isValidId(musterId) &&
+          isOwner(userId) &&
+          userExists(userId) &&
+          isValidMusterSession(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn() &&
+          request.auth.token.email_verified == true &&
+          isValidId(userId) &&
+          isValidId(musterId) &&
+          (isOwner(userId) || isAdmin()) &&
+          userExists(userId) &&
+          isValidMusterSession(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (existing().status != 'Completed' || isAdmin()) &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'accountedIds', 'missingNames', 'totalExpected', 'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'completedAtLabel', 'accountedIds', 'missingNames', 'totalExpected', 'notes', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isValidId(userId) && isValidId(musterId) && (isOwner(userId) || isAdmin()) && userExists(userId);
+      }
+    }
+  }
+}

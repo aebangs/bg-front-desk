@@ -1,0 +1,132 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+  @page landscape {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+  @page thermal58 {
+    size: 58mm 85mm;
+    margin: 2mm;
+  }
+  @page thermal80 {
+    size: 80mm 115mm;
+    margin: 3mm;
+  }
+  @page thermal4x6 {
+    size: 100mm 150mm;
+    margin: 4mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  #printable-visitor-pass,
+  #printable-visitor-pass *,
+  #printable-parcel-sticker,
+  #printable-parcel-sticker *,
+  #printable-report,
+  #printable-report * {
+    visibility: visible;
+  }
+
+  #printable-visitor-pass,
+  #printable-parcel-sticker {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100%;
+    padding: 18px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  html.print-thermal-58mm #printable-visitor-pass,
+  html.print-thermal-58mm #printable-parcel-sticker {
+    width: 54mm !important;
+    padding: 4mm !important;
+    border: none !important;
+    page: thermal58;
+    font-size: 10px !important;
+  }
+
+  html.print-thermal-80mm #printable-visitor-pass,
+  html.print-thermal-80mm #printable-parcel-sticker {
+    width: 74mm !important;
+    padding: 5mm !important;
+    border: none !important;
+    page: thermal80;
+    font-size: 11px !important;
+  }
+
+  html.print-thermal-4x6 #printable-visitor-pass,
+  html.print-thermal-4x6 #printable-parcel-sticker {
+    width: 92mm !important;
+    padding: 6mm !important;
+    border: 1px solid #0f172a !important;
+    page: thermal4x6;
+  }
+
+  #printable-report {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 210mm;
+    min-height: 297mm;
+    margin: 0;
+    padding: 14mm;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  #printable-report.report-landscape {
+    width: 297mm;
+    min-height: 210mm;
+    page: landscape;
+  }
+
+  .letterhead-span-a4 {
+    margin-left: -14mm !important;
+    margin-right: -14mm !important;
+    margin-top: -14mm !important;
+    width: calc(100% + 28mm) !important;
+    max-width: none !important;
+  }
+}
+

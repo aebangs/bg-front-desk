@@ -1,0 +1,6 @@
+{
+  "name": "Meridian Desk",
+  "description": "Front desk operations workspace for visitor check-in, parcel tracking, room bookings, and shift handovers.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
